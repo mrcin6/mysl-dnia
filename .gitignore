@@ -4,4 +4,8 @@ __pycache__/
 venv/
 .venv/
 data/progress.json
+data/raw/
 .DS_Store
+.streamlit/secrets.toml
+data/local.db
+data/quotes.json
