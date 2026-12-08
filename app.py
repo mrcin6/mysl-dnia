@@ -1,12 +1,14 @@
 """Myśl dnia — Seneka i Marek Aureliusz. Interfejs Streamlit (mobile first)."""
 
 import html
+import logging
 from datetime import datetime
 
 import streamlit as st
+from sqlalchemy.exc import OperationalError
 
 import storage
-from core import TZ, next_unread, normalize_email, polish_date, reading_order, todays_quote_id
+from core import TZ, days_word, next_unread, normalize_email, polish_date, reading_order, todays_quote_id
 
 LOCAL_DB_URL = "sqlite:///data/local.db"
 
@@ -79,13 +81,49 @@ def load_quotes(_conn) -> dict[str, dict]:
         return storage.load_quotes(session)
 
 
+# Podpowiedzi do typowych błędów połączenia z Supabase. Surowego komunikatu nie pokazujemy
+# na ekranie (widzi go każdy, także niezalogowany), trafia tylko do logów aplikacji.
+DB_ERROR_HINTS = [
+    (("network is unreachable", "could not translate host name", "name or service not known"),
+     "Serwer bazy jest nieosiągalny. Na Streamlit Cloud użyj adresu **Session pooler** z Supabase "
+     "(`…pooler.supabase.com`), a nie bezpośredniego `db.….supabase.co`."),
+    (("tenant or user not found",),
+     "Zła nazwa użytkownika. Przy poolerze musi mieć postać `postgres.IDENTYFIKATOR_PROJEKTU`."),
+    (("password authentication failed",),
+     "Złe hasło do bazy. Jeśli zawiera znaki `@ : / # ? %`, zakoduj je w adresie albo ustaw hasło "
+     "z samych liter i cyfr."),
+    (("timeout", "timed out", "connection refused"),
+     "Baza nie odpowiada. Sprawdź w Supabase, czy projekt nie jest wstrzymany (Paused → Restore)."),
+]
+
+
+def db_error_hint(error: Exception) -> str:
+    message = str(error).lower()
+    for needles, hint in DB_ERROR_HINTS:
+        if any(n in message for n in needles):
+            return hint
+    return "Sprawdź adres `url` w sekcji `[connections.sql]` w Secrets aplikacji."
+
+
 @st.cache_resource
 def get_connection():
     url = secret("connections", {}).get("sql", {}).get("url") or LOCAL_DB_URL
-    conn = st.connection("sql", type="sql", url=url)
+    # Pooler Supabase zamyka bezczynne połączenia; pre_ping wykrywa je przed użyciem.
+    conn = st.connection("sql", type="sql", url=url, pool_pre_ping=True, pool_recycle=300)
     with conn.session as session:
         storage.ensure_schema(session)
     return conn
+
+
+def connect_or_stop():
+    try:
+        return get_connection()
+    except OperationalError as error:
+        logging.getLogger(__name__).error("Błąd połączenia z bazą: %s", error)
+        st.title("Myśl dnia")
+        st.error("Nie udało się połączyć z bazą danych. " + db_error_hint(error))
+        st.caption("Pełny komunikat jest w logach aplikacji (Manage app).")
+        st.stop()
 
 
 def advance(conn, email: str, quote_id: str) -> None:
@@ -148,7 +186,7 @@ def render_admin_panel(conn, admin_email: str) -> None:
             right.button("Usuń", key=f"remove-{user_email}", on_click=remove_user, args=(conn, user_email))
 
 
-conn = get_connection()
+conn = connect_or_stop()
 email = current_user_email(conn)
 quotes = load_quotes(conn)
 if not quotes:
@@ -186,7 +224,7 @@ else:
 
 done = len(read_ids & set(quotes))
 total = len(quotes)
-st.progress(done / total, text=f"Przeczytane: {done} z {total} · zostało {total - done} dni")
+st.progress(done / total, text=f"Przeczytane: {done} z {total} · zostało {total - done} {days_word(total - done)}")
 
 if email in admin_emails():
     render_admin_panel(conn, email)

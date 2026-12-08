@@ -117,3 +117,16 @@ def test_empty_database_shows_hint(tmp_path, monkeypatch):
     at.secrets["connections"] = {"sql": {"url": f"sqlite:///{tmp_path / 'empty.db'}"}}
     at.run()
     assert at.warning and "sync_quotes" in at.warning[0].value
+
+
+def test_unreachable_database_shows_polish_hint(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    st.cache_resource.clear()
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+    at.secrets["dev_user_email"] = "ala@example.com"
+    # Port, na którym nic nie nasłuchuje — połączenie od razu odmówione.
+    at.secrets["connections"] = {"sql": {"url": "postgresql+psycopg2://u:p@127.0.0.1:1/db"}}
+    at.run()
+    assert not at.exception
+    assert "Nie udało się połączyć z bazą danych" in at.error[0].value
+    assert ":p@" not in at.error[0].value

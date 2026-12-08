@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 
-from core import TZ, next_unread, polish_date, reading_order, todays_quote_id
+from core import TZ, days_word, next_unread, polish_date, reading_order, todays_quote_id
 
 IDS = [f"q{i:03d}" for i in range(50)]
 
@@ -51,3 +51,7 @@ def test_normalize_email():
     assert normalize_email("ala") is None
     assert normalize_email("ala@gmail") is None
     assert normalize_email("a la@gmail.com") is None
+
+
+def test_days_word():
+    assert [days_word(n) for n in (0, 1, 2, 5, 21)] == ["dni", "dzień", "dni", "dni", "dni"]

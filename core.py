@@ -43,5 +43,10 @@ def normalize_email(raw: str) -> str | None:
     return email if EMAIL_RE.match(email) else None
 
 
+def days_word(n: int) -> str:
+    """Odmiana: 1 dzień, 2 dni, 5 dni."""
+    return "dzień" if n == 1 else "dni"
+
+
 def polish_date(d: date) -> str:
     return f"{WEEKDAYS[d.weekday()]}, {d.day} {MONTHS[d.month - 1]}"
