@@ -43,7 +43,8 @@ def make_app(tmp_path, monkeypatch):
 
 
 def shown_quote_text(at) -> str:
-    html_blocks = [m.value for m in at.markdown if 'class="quote"' in m.value]
+    in_stash = {id(m.proto) for e in at.expander for m in e.markdown}
+    html_blocks = [m.value for m in at.markdown if 'class="quote"' in m.value and id(m.proto) not in in_stash]
     assert len(html_blocks) == 1
     return html_blocks[0]
 
@@ -84,7 +85,7 @@ def test_missing_login_config_shows_error(tmp_path, monkeypatch):
 
 def test_admin_panel_hidden_for_regular_user(make_app):
     at = make_app().run()
-    assert not at.expander
+    assert not any("Panel administratora" in e.label for e in at.expander)
 
 
 def test_admin_adds_and_removes_user(make_app):
@@ -130,3 +131,30 @@ def test_unreachable_database_shows_polish_hint(monkeypatch):
     assert not at.exception
     assert "Nie udało się połączyć z bazą danych" in at.error[0].value
     assert ":p@" not in at.error[0].value
+
+
+def test_save_quote_to_stash_and_remove(make_app):
+    at = make_app().run()
+    assert not at.expander  # pusty schowek jest ukryty
+    first = shown_quote_text(at)
+    assert at.button(key="toggle-save").label.startswith("☆")
+
+    at.button(key="toggle-save").click().run()
+    assert at.button(key="toggle-save").label.startswith("★")
+    assert at.expander[0].label == "Twój schowek · 1"
+
+    at.button[0].click().run()  # „Następna myśl →” — schowek zostaje
+    assert shown_quote_text(at) != first
+    assert at.button(key="toggle-save").label.startswith("☆")
+    stash = [m.value for m in at.expander[0].markdown if 'class="quote"' in m.value]
+    assert stash == [first]
+
+    saved_id = next(q["id"] for q in QUOTES if q["text"] in first)
+    at.button(key=f"unsave-{saved_id}").click().run()
+    assert not at.expander
+
+
+def test_stash_is_per_user(make_app):
+    make_app("ala@example.com").run().button(key="toggle-save").click().run()
+    at = make_app("bob@example.com").run()
+    assert not at.expander

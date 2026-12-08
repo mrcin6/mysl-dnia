@@ -131,6 +131,31 @@ def advance(conn, email: str, quote_id: str) -> None:
         storage.mark_read(session, email, quote_id, datetime.now(TZ))
 
 
+def save(conn, email: str, quote_id: str) -> None:
+    with conn.session as session:
+        storage.save_quote(session, email, quote_id, datetime.now(TZ))
+    st.toast("Zapisano w schowku")
+
+
+def unsave(conn, email: str, quote_id: str) -> None:
+    with conn.session as session:
+        storage.unsave_quote(session, email, quote_id)
+    st.toast("Usunięto ze schowka")
+
+
+def render_saved(conn, email: str, saved_ids: list[str], quotes: dict[str, dict]) -> None:
+    saved_ids = [qid for qid in saved_ids if qid in quotes]
+    if not saved_ids:
+        return
+    with st.expander(f"Twój schowek · {len(saved_ids)}"):
+        for i, qid in enumerate(saved_ids):
+            if i:
+                st.divider()
+            render_quote(quotes[qid])
+            st.button("Usuń ze schowka", key=f"unsave-{qid}", type="tertiary",
+                      on_click=unsave, args=(conn, email, qid))
+
+
 def render_quote(quote: dict) -> None:
     text = html.escape(quote["text"]).replace("\n", "<br>")
     st.markdown(f'<blockquote class="quote">{text}</blockquote>', unsafe_allow_html=True)
@@ -195,6 +220,7 @@ if not quotes:
 
 with conn.session as session:
     reads = storage.load_reads(session, email)
+    saved_ids = storage.load_saved(session, email)
 read_ids = {qid for qid, _ in reads}
 order = reading_order(quotes.keys(), email)
 today = datetime.now(TZ).date()
@@ -221,10 +247,18 @@ else:
         on_click=advance,
         args=(conn, email, upcoming),
     )
+    if current_id in saved_ids:
+        st.button("★ Zapisane w schowku", key="toggle-save", width="stretch",
+                  on_click=unsave, args=(conn, email, current_id))
+    else:
+        st.button("☆ Zapisz w schowku", key="toggle-save", width="stretch",
+                  on_click=save, args=(conn, email, current_id))
 
 done = len(read_ids & set(quotes))
 total = len(quotes)
 st.progress(done / total, text=f"Przeczytane: {done} z {total} · zostało {total - done} {days_word(total - done)}")
+
+render_saved(conn, email, saved_ids, quotes)
 
 if email in admin_emails():
     render_admin_panel(conn, email)
