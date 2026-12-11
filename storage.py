@@ -1,4 +1,5 @@
-"""Baza aplikacji: cytaty (`quotes`), postęp czytania (`reads`), lista dostępu (`allowed_users`).
+"""Baza aplikacji: cytaty (`quotes`), postęp czytania (`reads`), lista dostępu (`allowed_users`),
+schowek ulubionych myśli (`saved`).
 
 Działa na tym samym SQL w SQLite (lokalnie) i Postgresie (Supabase, produkcja).
 """
@@ -35,8 +36,16 @@ SCHEMA = [
         context TEXT
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS saved (
+        user_email TEXT NOT NULL,
+        quote_id   TEXT NOT NULL,
+        saved_at   TIMESTAMP WITH TIME ZONE NOT NULL,
+        PRIMARY KEY (user_email, quote_id)
+    )
+    """,
 ]
-TABLES = ["reads", "allowed_users", "quotes"]
+TABLES = ["reads", "allowed_users", "quotes", "saved"]
 QUOTE_FIELDS = ["id", "author", "work", "source", "text", "context"]
 
 
@@ -121,5 +130,33 @@ def mark_read(session: Session, email: str, quote_id: str, when: datetime) -> No
             "ON CONFLICT (user_email, quote_id) DO NOTHING"
         ),
         {"email": email, "qid": quote_id, "at": when.isoformat()},
+    )
+    session.commit()
+
+
+def load_saved(session: Session, email: str) -> list[str]:
+    """Identyfikatory myśli w schowku, od ostatnio zapisanej."""
+    rows = session.execute(
+        text("SELECT quote_id FROM saved WHERE user_email = :email ORDER BY saved_at DESC, quote_id"),
+        {"email": email},
+    ).all()
+    return [qid for (qid,) in rows]
+
+
+def save_quote(session: Session, email: str, quote_id: str, when: datetime) -> None:
+    session.execute(
+        text(
+            "INSERT INTO saved (user_email, quote_id, saved_at) VALUES (:email, :qid, :at) "
+            "ON CONFLICT (user_email, quote_id) DO NOTHING"
+        ),
+        {"email": email, "qid": quote_id, "at": when.isoformat()},
+    )
+    session.commit()
+
+
+def unsave_quote(session: Session, email: str, quote_id: str) -> None:
+    session.execute(
+        text("DELETE FROM saved WHERE user_email = :email AND quote_id = :qid"),
+        {"email": email, "qid": quote_id},
     )
     session.commit()

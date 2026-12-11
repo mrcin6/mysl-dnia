@@ -21,6 +21,7 @@ Aplikacja Streamlit, mobile first, cały interfejs po polsku. Codziennie pokazuj
 - **Myśl dnia:** jeśli użytkownik ma dziś (strefa Europe/Warsaw) jakiś wpis w `reads`, pokazujemy ostatni z dzisiejszych, czyli ten, na którym użytkownik skończył czytać. W przeciwnym razie bierzemy pierwszy nieprzeczytany cytat z jego kolejki i zapisujemy go w `reads`.
 - **„Następna myśl”:** bierze kolejny nieprzeczytany cytat z kolejki i zapisuje go w `reads`. Jutro aplikacja pokaże następny po nim.
 - **Postęp:** `len(reads) / len(quotes)`; liczba nieprzeczytanych to liczba pozostałych dni.
+- **Schowek:** przycisk „☆ Zapisz w schowku” pod myślą zapisuje ją w tabeli `saved(user_email, quote_id, saved_at)`; ponowne kliknięcie („★ Zapisane w schowku”) usuwa. Zapisane myśli (od najnowszej) są w rozwijanej sekcji „Twój schowek” pod paskiem postępu, widocznej, gdy schowek nie jest pusty. Schowek nie wpływa na kolejkę ani postęp.
 - Push notifications nie wchodzą do MVP.
 
 ## Format `data/quotes.json`
@@ -43,7 +44,7 @@ Aplikacja Streamlit, mobile first, cały interfejs po polsku. Codziennie pokazuj
 
 - `app.py`: interfejs Streamlit (logowanie, ekran myśli dnia)
 - `core.py`: logika wyboru myśli, bez zależności od Streamlit
-- `storage.py`: tabele `quotes`, `reads`, `allowed_users`; ten sam SQL działa w SQLite (lokalnie, `data/local.db`) i w Postgresie (Supabase)
+- `storage.py`: tabele `quotes`, `reads`, `allowed_users`, `saved`; ten sam SQL działa w SQLite (lokalnie, `data/local.db`) i w Postgresie (Supabase)
 - `.streamlit/secrets.toml.example`: wzór konfiguracji (lista dostępu, baza, logowanie Google); lokalnie bez sekcji `[auth]` aplikacja działa jako `dev_user_email`
 - `tests/`: testy (`.venv/bin/python -m pytest`)
 - `scripts/extract_quotes.py`: buduje `data/quotes.json` ze źródeł w `data/raw/`
